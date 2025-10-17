@@ -24,7 +24,104 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// mustFilterHeaders 定义必须被过滤掉的请求头（全小写）
+// - 逐跳传输头（RFC 7230）
+// - 代理链路信息，避免暴露拓扑
+// - 由 Go/HTTP 自动设置的头或需要重新计算的头
+// - 认证与项目标识头（透明模式统一处理/禁止注入）
+var mustFilterHeaders = map[string]bool{
+	// 代理链路信息
+	"x-forwarded-for":    true,
+	"x-forwarded-proto":  true,
+	"x-forwarded-scheme": true,
+	"x-real-ip":          true,
+	"x-forwarded-host":   true,
+	"x-forwarded-port":   true,
+	"x-forwarded-server": true,
+	"via":                true,
+	"forwarded":          true,
+
+	// hop-by-hop headers
+	"connection":          true,
+	"proxy-connection":    true,
+	"keep-alive":          true,
+	"transfer-encoding":   true,
+	"te":                  true,
+	"trailer":             true,
+	"proxy-authenticate":  true,
+	"proxy-authorization": true,
+	"upgrade":             true,
+
+	// 由Go自动设置/需要重算
+	"content-length": true,
+	"host":           true,
+
+	// 认证统一覆盖
+	"authorization": true,
+
+	// 项目标识（透明模式禁止）
+	"http-referer": true,
+	"x-title":      true,
+}
+
+// mustFilterHeadersLower 是 mustFilterHeaders 的优化版本，避免重复调用 strings.ToLower
+var mustFilterHeadersLower map[string]bool
+var initOnce sync.Once
+
+func initFilterHeaders() {
+	mustFilterHeadersLower = make(map[string]bool, len(mustFilterHeaders))
+	for k, v := range mustFilterHeaders {
+		mustFilterHeadersLower[strings.ToLower(k)] = v
+	}
+}
+
+func shouldDropHeader(key string) bool {
+	initOnce.Do(initFilterHeaders)
+	return mustFilterHeadersLower[strings.ToLower(key)]
+}
+
+// copyTransparentHeaders 将客户端请求头透传到目标请求头（过滤掉敏感/逐跳头）
+func copyTransparentHeaders(dst *http.Header, src http.Header) {
+	if common2.DebugEnabled {
+		logger.LogInfo(nil, fmt.Sprintf("[TransparentProxy] Copying headers, source count: %d", len(src)))
+	}
+
+	// 清空目标头，确保不残留内部注入
+	for k := range *dst {
+		dst.Del(k)
+	}
+
+	// 复制源头
+	droppedHeaders := []string{}
+	for k, vals := range src {
+		if shouldDropHeader(k) {
+			if common2.DebugEnabled {
+				droppedHeaders = append(droppedHeaders, k)
+			}
+			continue
+		}
+		for _, v := range vals {
+			dst.Add(k, v)
+		}
+	}
+
+	if common2.DebugEnabled {
+		logger.LogInfo(nil, fmt.Sprintf("[TransparentProxy] After filter, destination count: %d, dropped: %v", len(*dst), droppedHeaders))
+	}
+}
+
 func SetupApiRequestHeader(info *common.RelayInfo, c *gin.Context, req *http.Header) {
+	// 透明代理模式：尽量保持原始请求头，仅做必要过滤与SSE兜底
+	if info.ChannelSetting.TransparentProxyEnabled {
+		copyTransparentHeaders(req, c.Request.Header)
+		// SSE 兜底：若流式请求且客户端未显式设置 Accept，则补充
+		if info.IsStream && req.Get("Accept") == "" {
+			req.Set("Accept", "text/event-stream")
+		}
+		return
+	}
+
+	// 非透明模式：保留现有最小设置（保持兼容）
 	if info.RelayMode == constant.RelayModeAudioTranscription || info.RelayMode == constant.RelayModeAudioTranslation {
 		// multipart/form-data
 	} else if info.RelayMode == constant.RelayModeRealtime {
@@ -42,7 +139,7 @@ func SetupApiRequestHeader(info *common.RelayInfo, c *gin.Context, req *http.Hea
 // 支持的变量：{api_key}
 func processHeaderOverride(info *common.RelayInfo) (map[string]string, error) {
 	headerOverride := make(map[string]string)
-	for k, v := range info.HeadersOverride {
+	for k, v := range info.ChannelMeta.HeadersOverride {
 		str, ok := v.(string)
 		if !ok {
 			return nil, types.NewError(nil, types.ErrorCodeChannelHeaderOverrideInvalid)
@@ -71,12 +168,15 @@ func DoApiRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 		return nil, fmt.Errorf("new request failed: %w", err)
 	}
 	headers := req.Header
-	headerOverride, err := processHeaderOverride(info)
-	if err != nil {
-		return nil, err
-	}
-	for key, value := range headerOverride {
-		headers.Set(key, value)
+	// 透明模式下禁用 Header Override，保持请求头原貌
+	if !info.ChannelSetting.TransparentProxyEnabled {
+		headerOverride, err := processHeaderOverride(info)
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range headerOverride {
+			headers.Set(key, value)
+		}
 	}
 	err = a.SetupRequestHeader(c, &headers, info)
 	if err != nil {
@@ -104,12 +204,14 @@ func DoFormRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBod
 	// set form data
 	req.Header.Set("Content-Type", c.Request.Header.Get("Content-Type"))
 	headers := req.Header
-	headerOverride, err := processHeaderOverride(info)
-	if err != nil {
-		return nil, err
-	}
-	for key, value := range headerOverride {
-		headers.Set(key, value)
+	if !info.ChannelSetting.TransparentProxyEnabled {
+		headerOverride, err := processHeaderOverride(info)
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range headerOverride {
+			headers.Set(key, value)
+		}
 	}
 	err = a.SetupRequestHeader(c, &headers, info)
 	if err != nil {
@@ -128,12 +230,14 @@ func DoWssRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 		return nil, fmt.Errorf("get request url failed: %w", err)
 	}
 	targetHeader := http.Header{}
-	headerOverride, err := processHeaderOverride(info)
-	if err != nil {
-		return nil, err
-	}
-	for key, value := range headerOverride {
-		targetHeader.Set(key, value)
+	if !info.ChannelSetting.TransparentProxyEnabled {
+		headerOverride, err := processHeaderOverride(info)
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range headerOverride {
+			targetHeader.Set(key, value)
+		}
 	}
 	err = a.SetupRequestHeader(c, &targetHeader, info)
 	if err != nil {

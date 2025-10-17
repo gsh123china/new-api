@@ -11,6 +11,13 @@ import (
 )
 
 func ModelMappedHelper(c *gin.Context, info *common.RelayInfo, request dto.Request) error {
+	// 透明代理模式：保持原始 model，不做映射
+	if info.ChannelSetting.TransparentProxyEnabled {
+		// 不修改 request 中的模型名，保持客户端原始值
+		info.UpstreamModelName = info.OriginModelName
+		info.IsModelMapped = false
+		return nil
+	}
 	// map model name
 	modelMapping := c.GetString("model_mapping")
 	if modelMapping != "" && modelMapping != "{}" {

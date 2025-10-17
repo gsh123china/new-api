@@ -176,6 +176,7 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 }
 
 func (a *Adaptor) SetupRequestHeader(c *gin.Context, header *http.Header, info *relaycommon.RelayInfo) error {
+	// 统一的基础头设置（透明模式在内部执行透传与过滤）
 	channel.SetupApiRequestHeader(info, c, header)
 	if info.ChannelType == constant.ChannelTypeAzure {
 		header.Set("api-key", info.ApiKey)
@@ -204,8 +205,11 @@ func (a *Adaptor) SetupRequestHeader(c *gin.Context, header *http.Header, info *
 		header.Set("Authorization", "Bearer "+info.ApiKey)
 	}
 	if info.ChannelType == constant.ChannelTypeOpenRouter {
-		header.Set("HTTP-Referer", "https://www.newapi.ai")
-		header.Set("X-Title", "New API")
+		// 透明模式禁止注入项目标识性请求头
+		if !info.ChannelSetting.TransparentProxyEnabled {
+			header.Set("HTTP-Referer", "https://www.newapi.ai")
+			header.Set("X-Title", "New API")
+		}
 	}
 	return nil
 }

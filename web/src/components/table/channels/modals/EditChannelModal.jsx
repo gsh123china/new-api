@@ -148,6 +148,7 @@ const EditChannelModal = (props) => {
     thinking_to_content: false,
     proxy: '',
     pass_through_body_enabled: false,
+    transparent_proxy_enabled: false,
     system_prompt: '',
     system_prompt_override: false,
     settings: '',
@@ -310,6 +311,7 @@ const EditChannelModal = (props) => {
     thinking_to_content: false,
     proxy: '',
     pass_through_body_enabled: false,
+    transparent_proxy_enabled: false,
     system_prompt: '',
   });
   const showApiConfigCard = true; // 控制是否显示 API 配置卡片
@@ -489,6 +491,8 @@ const EditChannelModal = (props) => {
           data.proxy = parsedSettings.proxy || '';
           data.pass_through_body_enabled =
             parsedSettings.pass_through_body_enabled || false;
+          data.transparent_proxy_enabled =
+            parsedSettings.transparent_proxy_enabled || false;
           data.system_prompt = parsedSettings.system_prompt || '';
           data.system_prompt_override =
             parsedSettings.system_prompt_override || false;
@@ -498,6 +502,7 @@ const EditChannelModal = (props) => {
           data.thinking_to_content = false;
           data.proxy = '';
           data.pass_through_body_enabled = false;
+          data.transparent_proxy_enabled = false;
           data.system_prompt = '';
           data.system_prompt_override = false;
         }
@@ -506,6 +511,7 @@ const EditChannelModal = (props) => {
         data.thinking_to_content = false;
         data.proxy = '';
         data.pass_through_body_enabled = false;
+        data.transparent_proxy_enabled = false;
         data.system_prompt = '';
         data.system_prompt_override = false;
       }
@@ -574,6 +580,7 @@ const EditChannelModal = (props) => {
         thinking_to_content: data.thinking_to_content,
         proxy: data.proxy,
         pass_through_body_enabled: data.pass_through_body_enabled,
+        transparent_proxy_enabled: data.transparent_proxy_enabled || false,
         system_prompt: data.system_prompt,
         system_prompt_override: data.system_prompt_override || false,
       });
@@ -814,6 +821,7 @@ const EditChannelModal = (props) => {
       thinking_to_content: false,
       proxy: '',
       pass_through_body_enabled: false,
+      transparent_proxy_enabled: false,
       system_prompt: '',
       system_prompt_override: false,
     });
@@ -982,6 +990,7 @@ const EditChannelModal = (props) => {
       thinking_to_content: localInputs.thinking_to_content || false,
       proxy: localInputs.proxy || '',
       pass_through_body_enabled: localInputs.pass_through_body_enabled || false,
+      transparent_proxy_enabled: localInputs.transparent_proxy_enabled || false,
       system_prompt: localInputs.system_prompt || '',
       system_prompt_override: localInputs.system_prompt_override || false,
     };
@@ -1026,6 +1035,7 @@ const EditChannelModal = (props) => {
     delete localInputs.thinking_to_content;
     delete localInputs.proxy;
     delete localInputs.pass_through_body_enabled;
+    delete localInputs.transparent_proxy_enabled;
     delete localInputs.system_prompt;
     delete localInputs.system_prompt_override;
     delete localInputs.is_enterprise_account;
@@ -2769,6 +2779,48 @@ const EditChannelModal = (props) => {
                       }
                       extraText={t('启用请求体透传功能')}
                     />
+
+                    {/* 透明代理模式 */}
+                    <Form.Switch
+                      field='transparent_proxy_enabled'
+                      label={t('透明代理模式')}
+                      checkedText={t('开')}
+                      uncheckedText={t('关')}
+                      onChange={(value) => {
+                        handleChannelSettingsChange(
+                          'transparent_proxy_enabled',
+                          value,
+                        );
+                        if (value) {
+                          // 联动：开启透明代理即默认启用请求体透传
+                          handleChannelSettingsChange(
+                            'pass_through_body_enabled',
+                            true,
+                          );
+                        }
+                      }}
+                      extraText={t(
+                        '原生API代理：透传请求头，自动修正Content-Length，适用于Codex/Claude Code CLI',
+                      )}
+                    />
+
+                    {inputs.transparent_proxy_enabled && (
+                      <Banner
+                        type="info"
+                        description={
+                          <div>
+                            <div className='font-semibold mb-2'>{t('透明代理模式已启用')}</div>
+                            <ul className='space-y-1'>
+                              <li>{t('✓ 保留客户端自定义请求头')}</li>
+                              <li>{t('✓ 自动过滤代理链路信息')}</li>
+                              <li>{t('✓ Content-Length自动重算')}</li>
+                              <li>{t('✓ 不添加项目标识头')}</li>
+                              <li>{t('✓ 跳过模型名映射')}</li>
+                            </ul>
+                          </div>
+                        }
+                      />
+                    )}
 
                     <Form.Input
                       field='proxy'

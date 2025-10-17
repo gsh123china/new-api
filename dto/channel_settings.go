@@ -7,6 +7,11 @@ type ChannelSettings struct {
 	PassThroughBodyEnabled bool   `json:"pass_through_body_enabled,omitempty"`
 	SystemPrompt           string `json:"system_prompt,omitempty"`
 	SystemPromptOverride   bool   `json:"system_prompt_override,omitempty"`
+	// TransparentProxyEnabled 渠道级开关：启用后尽量保持请求原貌
+	// - 透传客户端自定义请求头（过滤敏感/逐跳头）
+	// - 不注入项目标识头
+	// - 与 PassThroughBodyEnabled 联动：视为 true
+	TransparentProxyEnabled bool `json:"transparent_proxy_enabled,omitempty"`
 }
 
 type VertexKeyType string

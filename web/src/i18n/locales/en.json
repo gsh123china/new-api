@@ -2071,6 +2071,14 @@
     "默认区域，如: us-central1": "Default region, e.g.: us-central1",
     "默认折叠侧边栏": "Default collapse sidebar",
     "默认测试模型": "Default Test Model",
-    "默认补全倍率": "Default completion ratio"
+    "默认补全倍率": "Default completion ratio",
+    "透明代理模式": "Transparent Proxy Mode",
+    "原生API代理：透传请求头，自动修正Content-Length，适用于Codex/Claude Code CLI": "Native API proxy: pass-through headers, auto-fix Content-Length, suitable for Codex/Claude Code CLI",
+    "透明代理模式已启用": "Transparent Proxy Mode Enabled",
+    "✓ 保留客户端自定义请求头": "✓ Preserve custom client headers",
+    "✓ 自动过滤代理链路信息": "✓ Auto-filter proxy chain info",
+    "✓ Content-Length自动重算": "✓ Auto-recalculate Content-Length",
+    "✓ 不添加项目标识头": "✓ No project identification headers",
+    "✓ 跳过模型名映射": "✓ Skip model name mapping"
   }
 }
